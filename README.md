@@ -1,18 +1,28 @@
 # Rishi Gaware – Developer Portfolio
 
-React + Vite + Tailwind CSS v4 + Motion + Lenis + Three.js. SEO is set up for the name **Rishi Gaware**.
+Next.js (App Router) + React + Tailwind CSS v4 + Motion + Lenis + Three.js. SEO is set up for the names
+**Rishi Gaware / Rushikesh Gaware / Rishi Patil / Rushikesh Patil**.
+
+The whole page is pre-rendered to static HTML at build time, so search engines read every section without running JavaScript.
 
 ## Run locally
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:3000
 ```
 
 ## Build
 ```bash
-npm run build          # production build in dist/
-npm run build:single   # one self-contained HTML file in dist-preview/
+npm run build      # production build in .next/
+npm run start      # serve the production build locally
 ```
+
+## Project layout
+- `app/layout.jsx`: `<head>` metadata, Open Graph, JSON-LD structured data, font
+- `app/page.jsx`: the home page (renders `src/App.jsx`)
+- `app/sitemap.js`, `app/robots.js`, `app/manifest.js`: generate `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest`
+- `src/components/`: page sections (client components)
+- `seo.config.js`: every SEO setting (see below)
 
 ## Edit your content
 - Everything (name, email, links, projects, jobs, skills, FAQ…) is in `src/data/projects.js`. **All of it is placeholder text.**
@@ -20,37 +30,39 @@ npm run build:single   # one self-contained HTML file in dist-preview/
 - Reorder or remove sections in `src/App.jsx`.
 - The contact form is not connected to a backend yet (see the TODO in `src/components/Contact.jsx`). Formspree or EmailJS are quick options.
 
-## Private mode (currently ON)
-The site is set to stay out of search engines: `index.html` has `<meta name="robots" content="noindex, nofollow, noarchive" />`.
-When you are ready to launch, change it back to `content="index, follow, max-image-preview:large"`.
-Leave `public/robots.txt` as `Allow: /` — crawlers must be able to read the page to see the noindex tag.
+## SEO: one file to edit
+Everything search engines see comes from **`seo.config.js`**: domain, names, title, description,
+social profiles, verification codes and the index/noindex switch. The files in `app/` read it to build the metadata,
+JSON-LD, `robots.txt`, `sitemap.xml` and manifest. You never need to edit them for SEO.
 
-## SEO checklist (do these before launch)
-0. **Turn off private mode** (see above), otherwise nothing below will work.
-1. **Replace the domain.** Every `YOUR-DOMAIN.com` must become your real domain, for example `https://www.yourname.com`:
-   ```bash
-   grep -rn "YOUR-DOMAIN.com" index.html public
-   # macOS/Linux replace:
-   sed -i 's#https://YOUR-DOMAIN.com#https://www.yourname.com#g' index.html public/robots.txt public/sitemap.xml
-   ```
-2. **Add your social profiles** to the Person schema in `index.html` (`"sameAs": ["https://github.com/…", "https://linkedin.com/in/…"]`).
-3. **Edit** the `<title>` and meta description in `index.html` so they describe you accurately.
-4. **Register the site** in Google Search Console and Bing Webmaster Tools, then submit `/sitemap.xml`.
-5. **Link to the site** from your GitHub, LinkedIn, resume and social profiles. Backlinks matter more than any tag.
-6. Replace the sample projects, articles and testimonials with real content, and add alt text to any images you add.
-7. Check the share preview (LinkedIn Post Inspector, or opengraph.xyz) after deploying. The share image is `public/og-image.png` (1200×630).
-8. Run Lighthouse in Chrome DevTools and aim for 90+ on Performance, Accessibility, Best Practices and SEO.
+**Changing the domain later** (e.g. to `https://rishigaware.com`):
+1. In `seo.config.js` set `siteUrl: 'https://rishigaware.com'` (or set the `SITE_URL` env var in Vercel), and redeploy.
+2. In Vercel, add the new domain and set `rishigaware.vercel.app` to **redirect (308)** to it, so Google moves rankings over.
+3. In Google Search Console, add the new domain as a property and submit `/sitemap.xml` again.
+
+**Hide the site from Google:** set `indexable: false` in `seo.config.js`.
+
+## SEO checklist (after each deploy / domain change)
+1. **Google Search Console** (search.google.com/search-console): add the site, paste the HTML-tag code into
+   `googleSiteVerification` in `seo.config.js`, redeploy, verify, then submit `sitemap.xml` and use **URL Inspection → Request indexing**.
+2. **Bing Webmaster Tools**: same, with `bingSiteVerification`.
+3. **Add your profiles** (LinkedIn, X, etc.) to `sameAs` in `seo.config.js`.
+4. **Link to the site** from your GitHub profile, GitHub README, LinkedIn, resume and other profiles. Backlinks matter more than any tag.
+5. Check the share preview (LinkedIn Post Inspector, or opengraph.xyz). The share image is `public/og-image.png` (1200×630).
+6. Run Lighthouse in Chrome DevTools and aim for 90+ on SEO.
 
 ## What is included for SEO
-- Title, meta description, canonical, robots, theme-color
-- Open Graph and Twitter card tags with a share image
-- JSON-LD structured data (Person + WebSite)
-- One `<h1>` containing the name and role, and a logical heading structure
-- `robots.txt`, `sitemap.xml`, web manifest, SVG favicon
-- `<noscript>` fallback text, semantic landmarks, alt text and ARIA labels
-- The 3D scene loads after first paint to keep the page fast
-
-> Note: this is a client-rendered React app. Google handles that well, but other search engines may see less. If search traffic is a priority, consider moving to Astro or Next.js later.
+- Server-rendered static HTML for the whole page (the main reason for Next.js)
+- Title, description, keywords, canonical URL, hreflang, robots and googlebot directives
+- Open Graph (profile) and Twitter large-image cards with absolute image URLs
+- JSON-LD structured data: Person (with all alternate names, location, skills, profiles), WebSite and ProfilePage
+- Generated `robots.txt`, `sitemap.xml` (with images) and web manifest
+- Self-hosted Space Grotesk font through `next/font` (no layout shift, no external font request)
+- One `<h1>` with the name and role, a logical heading structure, alt text and ARIA labels
+- The 3D scene loads only in the browser, after first paint, to keep the page fast
+- Custom 404 page marked noindex
 
 ## Deploy
-Connect the repo to Vercel or Netlify with build command `npm run build` and output folder `dist`.
+Vercel detects Next.js automatically (`vercel.json` also sets `"framework": "nextjs"`).
+If the Vercel project was set up for Vite, open **Project Settings → Build and Deployment**, set Framework Preset to
+**Next.js** and clear any custom Output Directory (`dist`).

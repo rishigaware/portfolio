@@ -1,3 +1,5 @@
+"use client";
+
 import { MotionConfig } from "motion/react";
 
 import About from "./components/About";

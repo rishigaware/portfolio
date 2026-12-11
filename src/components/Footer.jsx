@@ -15,7 +15,7 @@ export default function Footer() {
             <a key={id} href={`#${id}`} className="inline-flex min-h-[44px] items-center hover:text-white"><span className="link-draw">{label}</span></a>
           ))}
         </nav>
-        <p className="text-sm text-white/50">© {new Date().getFullYear()} {site.name}. All rights reserved.</p>
+        <p className="text-sm text-white/50" suppressHydrationWarning>© {new Date().getFullYear()} {site.name}. All rights reserved.</p>
         <motion.a href="#home" aria-label="Back to top" whileHover={{ y: -4 }} whileTap={{ scale: 0.9 }} className="grid h-[44px] w-[44px] place-items-center rounded-full border border-white/20"><ArrowUp size={18} /></motion.a>
       </div>
     </footer>

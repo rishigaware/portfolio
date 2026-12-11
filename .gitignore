@@ -1,6 +1,9 @@
 node_modules
-dist
-dist-preview
+.next
+out
+next-env.d.ts
+.vercel
 .DS_Store
 *.log
 .env
+.env*.local

@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
-import { lazy, Suspense } from "react";
+import dynamic from "next/dynamic";
 
 import { site } from "../data/projects";
 import { DUR, EASE } from "../motion";
@@ -9,8 +9,9 @@ import HudOverlay from "./HudOverlay";
 import Magnetic from "./Magnetic";
 import Scramble from "./Scramble";
 
-// Three.js is loaded after first paint so the heading and text appear immediately (better Core Web Vitals / SEO).
-const HeroScene = lazy(() => import("./HeroScene"));
+// Three.js runs only in the browser and loads after first paint, so the server-rendered
+// heading and text appear immediately (better Core Web Vitals / SEO).
+const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
 
 const words = ["Building", "Scalable", "Web", "Apps", "&", "AI", "Systems."];
 
@@ -20,9 +21,7 @@ export default function Hero() {
       id="home"
       className="relative flex min-h-svh flex-col justify-end overflow-hidden px-6 pb-12 pt-28 sm:justify-center sm:pb-16"
     >
-      <Suspense fallback={null}>
-        <HeroScene />
-      </Suspense>
+      <HeroScene />
       <HudOverlay />
       <Floaters />
       <motion.div
