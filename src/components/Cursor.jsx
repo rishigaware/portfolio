@@ -22,11 +22,15 @@ export default function Cursor() {
       setLabel(el ? el.dataset.cursor : '')
       setHover(!!(el || link))
     }
+    // For areas that are not elements of their own, such as the hero globe (HeroScene.jsx)
+    const named = (e) => { setLabel(e.detail || ''); setHover(!!e.detail) }
     window.addEventListener('pointermove', move, { passive: true })
     document.addEventListener('pointerover', over)
+    window.addEventListener('cursor-label', named)
     return () => {
       window.removeEventListener('pointermove', move)
       document.removeEventListener('pointerover', over)
+      window.removeEventListener('cursor-label', named)
       document.documentElement.classList.remove('has-cursor')
     }
   }, [x, y])

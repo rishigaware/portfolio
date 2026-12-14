@@ -1,17 +1,16 @@
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
-import dynamic from "next/dynamic";
 
 import { site } from "../data/projects";
 import { DUR, EASE } from "../motion";
 import Floaters from "./Floaters";
+import HeroScene from "./HeroScene";
 import HudOverlay from "./HudOverlay";
 import Magnetic from "./Magnetic";
 import Scramble from "./Scramble";
 
-// Three.js runs only in the browser and loads after first paint, so the server-rendered
-// heading and text appear immediately (better Core Web Vitals / SEO).
-const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
+// HeroScene loads Three.js itself, only after the page has loaded and the browser is idle, so the
+// server-rendered heading and text appear immediately (better Core Web Vitals / SEO).
 
 const words = ["Building", "Scalable", "Web", "Apps", "&", "AI", "Systems."];
 
@@ -56,7 +55,8 @@ export default function Hero() {
           </span>
         ))}
       </h1>
-      <div className="relative z-10 mt-6 flex flex-col gap-6 sm:mt-10 md:flex-row md:items-end md:justify-between">
+      {/* Intro and buttons stay in the left column, clear of the globe on the right */}
+      <div className="relative z-10 mt-6 flex flex-col items-start gap-6 sm:mt-10 sm:gap-8">
         <motion.p
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}

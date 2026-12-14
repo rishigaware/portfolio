@@ -1,131 +1,221 @@
-import { useEffect, useRef } from 'react'
-import * as THREE from 'three'
+import { useEffect, useRef } from "react";
 
-// Original sci-fi hero: glowing energy core, rippling wireframe shell, orbiting rings and shards,
-// a forward-moving grid and a particle field. Reacts to the pointer and to scroll position.
-// Pauses off-screen; shows one still frame when reduced motion is on.
+// The hero's 3D globe (scene in globe-scene.js). Three.js and the scene load only once the page
+// has loaded and the browser is idle, so they never compete with the headline. Phones and modest
+// hardware get a lighter scene. With Data Saver on it never loads, and without WebGL the hero just
+// shows its text. Reduced motion gets one still frame, and the animation pauses whenever the hero
+// is off screen or the tab is hidden. A mouse or pen held down on the globe turns it in any
+// direction; it coasts on a little after letting go. The custom cursor reads "Drag" over it.
+
+// The tech stack that orbits the globe as tags.
+const TAGS = ["React.js", "Node.js", "Python", "MongoDB", "FastAPI", "Express.js", "Gemini AI", "Tailwind"];
+
+// Pressing on these keeps its usual meaning (following a link, selecting text) even over the globe.
+const OWN_POINTER = "a, button, input, select, textarea, label, h1, p, li, [contenteditable]";
+
+function pickQuality() {
+  const modest =
+    window.matchMedia("(max-width: 767px), (pointer: coarse)").matches ||
+    (navigator.hardwareConcurrency || 8) <= 4 ||
+    (navigator.deviceMemory || 8) <= 4;
+  return modest ? "low" : "high";
+}
+
+const pageLoaded = () =>
+  new Promise((resolve) => {
+    if (document.readyState === "complete") resolve();
+    else window.addEventListener("load", () => resolve(), { once: true });
+  });
+
+const browserIdle = () =>
+  new Promise((resolve) => {
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => resolve(), { timeout: 2500 });
+    else window.setTimeout(resolve, 200); // Safari has no requestIdleCallback.
+  });
+
+// Cursor.jsx listens for this to show a label that no element's data-cursor gives.
+const cursorLabel = (label) => window.dispatchEvent(new CustomEvent("cursor-label", { detail: label }));
+
 export default function HeroScene() {
-  const mount = useRef(null)
+  const hostRef = useRef(null);
 
   useEffect(() => {
-    const el = mount.current
-    let renderer
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { return } // no WebGL: skip quietly
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 2)) // lighter on phones
-    el.appendChild(renderer.domElement)
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const host = hostRef.current;
+    if (!host || navigator.connection?.saveData) return;
 
-    const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100)
-    camera.position.set(0, 0.4, 9.5)
-    const rig = new THREE.Group()
-    scene.add(rig)
-    const LIME = 0xd4ff3a, CORAL = 0xff6b57
+    let cancelled = false;
+    const cleanups = [];
 
-    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), new THREE.MeshBasicMaterial({ color: LIME, wireframe: true }))
-    const c = document.createElement('canvas'); c.width = c.height = 128
-    const cx = c.getContext('2d')
-    const g = cx.createRadialGradient(64, 64, 0, 64, 64, 64)
-    g.addColorStop(0, 'rgba(212,255,58,0.9)'); g.addColorStop(0.35, 'rgba(212,255,58,0.25)'); g.addColorStop(1, 'rgba(212,255,58,0)')
-    cx.fillStyle = g; cx.fillRect(0, 0, 128, 128)
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }))
-    glow.scale.setScalar(4)
+    const mount = async () => {
+      await pageLoaded();
+      await browserIdle();
+      if (cancelled) return;
+      const { createGlobeScene } = await import("./globe-scene");
+      // Running Three.js's code and building the scene get separate idle slots, to keep tasks short.
+      await browserIdle();
+      if (cancelled) return;
 
-    const shellGeo = new THREE.IcosahedronGeometry(1.7, 1)
-    const base = shellGeo.attributes.position.array.slice()
-    const shell = new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial({ color: LIME, wireframe: true, transparent: true, opacity: 0.45 }))
+      // Nothing in the frame loop reads layout (scrollY, getBoundingClientRect, innerWidth): that
+      // would force a layout every frame. Observers and events keep these values current instead.
+      let scrollProgress = 0;
+      let viewportWidth = window.innerWidth;
+      let viewportHeight = window.innerHeight;
 
-    const mkRing = (r, color, tilt, w = 0.012) => {
-      const m = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 160), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }))
-      m.rotation.set(tilt[0], tilt[1], 0); return m
-    }
-    const rings = [mkRing(2.3, LIME, [1.2, 0.2]), mkRing(2.8, CORAL, [0.4, 1.1], 0.016), mkRing(3.3, 0xffffff, [1.5, -0.5], 0.008)]
+      const canvas = document.createElement("canvas");
+      // Throws without WebGL, before the canvas is added.
+      const scene = createGlobeScene({
+        canvas,
+        quality: pickQuality(),
+        getScroll: () => scrollProgress,
+        tags: TAGS,
+      });
+      host.appendChild(canvas);
+      cleanups.push(() => scene.dispose());
 
-    const segs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: LIME }), 48)
-    const d = new THREE.Object3D()
-    for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; d.position.set(Math.cos(a) * 3.8, Math.sin(a) * 3.8, 0); d.rotation.z = a + Math.PI / 2; d.updateMatrix(); segs.setMatrixAt(i, d.matrix) }
-    segs.rotation.x = 1.1
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let ready = false;
+      let inView = false;
+      const update = () => {
+        if (ready && inView && !document.hidden && !reducedMotion.matches) scene.start();
+        else scene.stop();
+      };
 
-    const SH = 60
-    const shards = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: LIME, transparent: true, opacity: 0.7 }), SH)
-    const sd = Array.from({ length: SH }, () => ({ r: 2.2 + Math.random() * 2.2, sp: 0.2 + Math.random() * 0.5, ph: Math.random() * 6.28, y: (Math.random() - 0.5) * 2.4 }))
+      const resizeObserver = new ResizeObserver(([entry]) => {
+        scene.resize(entry.contentRect.width, entry.contentRect.height);
+      });
+      const visibilityObserver = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        update();
+      });
+      // How far the hero has scrolled up out of view, in 2.5% steps; the scene eases between them.
+      const hero = host.parentElement ?? host;
+      const scrollObserver = new IntersectionObserver(
+        ([entry]) => {
+          const { top, height } = entry.boundingClientRect;
+          scrollProgress = Math.min(1, Math.max(0, -top / Math.max(1, height)));
+        },
+        { threshold: Array.from({ length: 41 }, (_, i) => i / 40) },
+      );
+      resizeObserver.observe(host);
+      visibilityObserver.observe(host);
+      scrollObserver.observe(hero);
 
-    rig.add(shell, core, glow, segs, shards, ...rings)
+      // Dragging the globe. The canvas sits behind the hero's text, so the hero itself listens, and a
+      // press counts only inside the globe's circle and away from text, links and buttons. Touch is
+      // left to scroll the page.
+      let grip = null;
+      let overGlobe = false;
+      const setOverGlobe = (next) => {
+        if (next === overGlobe) return;
+        overGlobe = next;
+        hero.classList.toggle("globe-grab", next);
+        cursorLabel(next ? "Drag" : "");
+      };
+      const globeRadiusAt = (event) => {
+        if (event.pointerType === "touch" || !(event.target instanceof Element) || event.target.closest(OWN_POINTER)) {
+          return 0;
+        }
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width) return 0;
+        const circle = scene.globeCircle();
+        const radius = circle.r * rect.height * 1.05;
+        const dx = event.clientX - (rect.left + circle.x * rect.width);
+        const dy = event.clientY - (rect.top + circle.y * rect.height);
+        return dx * dx + dy * dy <= radius * radius ? radius : 0;
+      };
+      const onPointerDown = (event) => {
+        if (!ready || grip || event.button !== 0) return;
+        const radius = globeRadiusAt(event);
+        if (!radius) return;
+        event.preventDefault(); // no text selection or native drag while turning
+        hero.setPointerCapture(event.pointerId);
+        grip = { id: event.pointerId, x: event.clientX, y: event.clientY, radius };
+        hero.classList.add("globe-grabbing");
+        scene.setDragging(true);
+      };
+      const onHeroPointerMove = (event) => {
+        if (grip && event.pointerId === grip.id) {
+          // Moving the pointer by one globe radius turns the globe by one radian, so the surface
+          // under the pointer stays roughly under it.
+          scene.rotateBy((event.clientX - grip.x) / grip.radius, (event.clientY - grip.y) / grip.radius);
+          grip.x = event.clientX;
+          grip.y = event.clientY;
+        } else if (ready && !grip) {
+          setOverGlobe(globeRadiusAt(event) > 0);
+        }
+      };
+      const onPointerEnd = (event) => {
+        if (!grip || event.pointerId !== grip.id) return;
+        grip = null;
+        hero.classList.remove("globe-grabbing");
+        scene.setDragging(false);
+      };
+      const onHeroPointerLeave = () => {
+        if (!grip) setOverGlobe(false);
+      };
+      hero.addEventListener("pointerdown", onPointerDown);
+      hero.addEventListener("pointermove", onHeroPointerMove);
+      hero.addEventListener("pointerup", onPointerEnd);
+      hero.addEventListener("pointercancel", onPointerEnd);
+      hero.addEventListener("lostpointercapture", onPointerEnd);
+      hero.addEventListener("pointerleave", onHeroPointerLeave);
 
-    const grid = new THREE.GridHelper(40, 40, LIME, LIME)
-    grid.material.transparent = true; grid.material.opacity = 0.14; grid.position.y = -3.4
-    scene.add(grid)
+      // The globe leans toward a mouse or pen, except while it is being dragged; touch leaves it alone.
+      const onPointerMove = (event) => {
+        if (event.pointerType === "touch" || grip) return;
+        scene.setPointer((event.clientX / viewportWidth) * 2 - 1, (event.clientY / viewportHeight) * 2 - 1);
+      };
+      const onPointerLeave = () => scene.setPointer(0, 0);
+      const onResize = () => {
+        viewportWidth = window.innerWidth;
+        viewportHeight = window.innerHeight;
+      };
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("resize", onResize);
+      document.documentElement.addEventListener("pointerleave", onPointerLeave);
+      document.addEventListener("visibilitychange", update);
+      reducedMotion.addEventListener("change", update);
 
-    const N = 600, pos = new Float32Array(N * 3)
-    for (let i = 0; i < N; i++) {
-      const r = 4 + Math.random() * 4, th = Math.random() * 6.283, ph = Math.acos(2 * Math.random() - 1)
-      pos.set([r * Math.sin(ph) * Math.cos(th), r * Math.sin(ph) * Math.sin(th), r * Math.cos(ph)], i * 3)
-    }
-    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.03, transparent: true, opacity: 0.6 }))
-    scene.add(pts)
+      cleanups.push(() => {
+        hero.removeEventListener("pointerdown", onPointerDown);
+        hero.removeEventListener("pointermove", onHeroPointerMove);
+        hero.removeEventListener("pointerup", onPointerEnd);
+        hero.removeEventListener("pointercancel", onPointerEnd);
+        hero.removeEventListener("lostpointercapture", onPointerEnd);
+        hero.removeEventListener("pointerleave", onHeroPointerLeave);
+        hero.classList.remove("globe-grab", "globe-grabbing");
+        if (overGlobe) cursorLabel("");
+        resizeObserver.disconnect();
+        visibilityObserver.disconnect();
+        scrollObserver.disconnect();
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("resize", onResize);
+        document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+        document.removeEventListener("visibilitychange", update);
+        reducedMotion.removeEventListener("change", update);
+      });
 
-    const mouse = { x: 0, y: 0 }
-    const onMove = (e) => { mouse.x = (e.clientX / window.innerWidth - 0.5) * 2; mouse.y = (e.clientY / window.innerHeight - 0.5) * 2 }
-    window.addEventListener('pointermove', onMove, { passive: true })
+      await scene.ready;
+      if (cancelled) return;
+      ready = true;
+      update();
+      // Fade the canvas in once its first frame is drawn.
+      requestAnimationFrame(() => {
+        if (!cancelled) host.classList.add("is-ready");
+      });
+    };
 
-    let baseScale = 1
-    const draw = (t = 0) => {
-      const s = t * 0.001
-      const p = Math.min(window.scrollY / window.innerHeight, 1.5)
-      const speed = 1 + p * 2.5
-      const pa = shellGeo.attributes.position
-      for (let i = 0; i < pa.count; i++) {
-        const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2]
-        const k = 1 + 0.09 * Math.sin(s * 1.6 + (x + y + z) * 1.8)
-        pa.setXYZ(i, x * k, y * k, z * k)
-      }
-      pa.needsUpdate = true
-      shell.rotation.y = s * 0.2 * speed
-      core.rotation.set(s * 0.5, s * 0.7, 0)
-      core.scale.setScalar(1 + Math.sin(s * 2.2) * 0.06)
-      glow.scale.setScalar(4 + Math.sin(s * 2.2) * 0.3 + p * 1.5)
-      rings.forEach((r, i) => { r.rotation.z = s * (0.25 + i * 0.15) * speed * (i % 2 ? -1 : 1); r.scale.setScalar(1 + p * 0.25) })
-      segs.rotation.z = -s * 0.15 * speed
-      for (let i = 0; i < SH; i++) {
-        const o = sd[i], a = s * o.sp * speed + o.ph
-        d.position.set(Math.cos(a) * o.r, o.y + Math.sin(a * 2) * 0.2, Math.sin(a) * o.r)
-        d.rotation.set(a, a * 1.3, 0); d.updateMatrix(); shards.setMatrixAt(i, d.matrix)
-      }
-      shards.instanceMatrix.needsUpdate = true
-      grid.position.z = (s * 1.5 * speed) % 1
-      pts.rotation.y = s * 0.03
-      rig.rotation.y += (mouse.x * 0.5 - rig.rotation.y) * 0.05
-      rig.rotation.x += (mouse.y * 0.3 - rig.rotation.x) * 0.05
-      rig.scale.setScalar(baseScale * (1 - Math.min(p * 0.3, 0.4)))
-      camera.position.z = 9.5 + p * 2
-      renderer.render(scene, camera)
-    }
-
-    const resize = () => {
-      const w = el.clientWidth, h = el.clientHeight
-      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix()
-      // Wide screens: object sits to the right of the text. Portrait screens: it sits above the text, smaller.
-      const wide = w / h > 1.1
-      rig.position.x = wide ? 3.4 : 0
-      rig.position.y = wide ? 0 : 2.1
-      baseScale = wide ? (w < 1024 ? 0.8 : 1) : 0.55
-      if (reduced) draw(0)
-    }
-    const ro = new ResizeObserver(resize); ro.observe(el); resize()
-
-    let raf, visible = true
-    const loop = (t) => { if (visible) draw(t); raf = requestAnimationFrame(loop) }
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting }); io.observe(el)
-    if (!reduced) raf = requestAnimationFrame(loop)
+    mount().catch((error) => {
+      if (process.env.NODE_ENV !== "production") console.warn("Hero scene skipped:", error);
+    });
 
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); io.disconnect()
-      window.removeEventListener('pointermove', onMove)
-      scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
-      renderer.dispose(); renderer.domElement.remove()
-    }
-  }, [])
+      cancelled = true;
+      for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+      host.classList.remove("is-ready");
+      host.replaceChildren();
+    };
+  }, []);
 
-  return <div ref={mount} aria-hidden className="pointer-events-none absolute inset-0 opacity-70 md:opacity-100" />
+  return <div ref={hostRef} aria-hidden="true" className="hero-globe" />;
 }
